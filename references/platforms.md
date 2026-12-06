@@ -57,6 +57,26 @@
   - 凭据在 `~/.dsh/.credentials.yaml`，别打开。
 - **Windows**：`C:\Users\<你>\.dsh\AGENTS.md`，未实测。
 
+## 网盘和两台电脑（Mac 本机用假主目录模拟实测，2026-12-06）
+
+- **网盘文件夹在哪**（`find`、`detect` 按这个找，往下找 3 层）：
+  - Mac：iCloud 云盘 `~/Library/Mobile Documents/com~apple~CloudDocs`；Obsidian 的 iCloud 库 `~/Library/Mobile Documents/iCloud~md~obsidian/Documents`；OneDrive、Dropbox、Google 云端硬盘、Box 在 `~/Library/CloudStorage/` 下面；老版本的 `~/Dropbox`、`~/OneDrive`；坚果云 `~/坚果云`、`~/Nutstore Files` 这几个常见名字。
+  - Windows（未实测）：`~/iCloudDrive`、环境变量 `OneDrive` 指的文件夹、`~/OneDrive`、`~/Dropbox`、坚果云同上。Google 云端硬盘在 Windows 上是个盘符，找不到就 `join --from` 指给它。
+  - 百度网盘"同步空间"：在选的位置下建一个 `BaiduSyncdisk` 文件夹（翻过 Mac 版 8.7.9 的程序），先认 `~/BaiduSyncdisk`；Windows 上还看 C 到 G 盘根下的 `BaiduSyncdisk`。
+  - 不在这些地方的同步文件夹：`move --force`、`init --shared`、`join --from`。
+  - **国内另外几家**（12-06 查的）：飞书云空间只能手动上传下载，没有本地同步文件夹，用不了。WPS 的"同步文件夹"（Mac 3.5 起）只能选"文稿""下载"里的文件夹，免费号单个文件 10MB、空间 1GB，论坛里有人说云上改的不会自动下到 Mac。夸克网盘的"同步盘"只在第三方教程里看到，Mac 版 7.6 的程序里没找到。后两家不推荐；真要用，先在两台电脑上各改一个小文件，看能不能互相同步过来。
+- **路径**：每台电脑的 `~/AI记忆库` 是指向网盘里那个库的链接（Windows 用"目录联接"，不用开发者模式）。各家开工文件里写的都是 `~/AI记忆库/...`，哪台电脑都一样。
+- **各家顺着链接读**：
+  - Claude Code：`@~/AI记忆库/核心卡.md` 顺着链接读。12-06 用假主目录实测：`~/AI记忆库` 指向一个带空格的 iCloud 样子的路径，haiku 不用工具、一轮就答出卡里的测试数值。
+  - DeepSeek Harness：dsh-agent-instructions 的 `files.ts` 用 `stat`（不是 `lstat`）探全局 AGENTS.md，程序注释写明"指向普通文件的链接照常读，坏链接当没有"。
+  - WorkBuddy：MemoryCollector 用 `existsSync`、`readFileSync` 读用户级 MEMORY.md，都顺着链接走。没开云端记忆时，它会把这个文件当自己的长期记忆、用编辑工具改它：改动写进库里 `接入/<电脑>/workbuddy.md` 记忆库那段外面，体检会报；要是它整个重写、把链接换成了普通文件，`sync` 会接回链接，多写的行收进这台的收件箱。
+  - Codex、Gemini 命令行：按文档写的，没实测顺着链接读。Gemini 的"记住"会往 GEMINI.md 末尾写，有链接时写进库里那份，体检会报。
+- **开工文件里本来有用户自己写的东西的**，不换成链接，照旧把核心卡抄进去（文件本来就是用户自己的链接，比如 dotfiles 仓库里的，也一样，抄进它指向的文件）。别的电脑整理过以后，这台 `sync` 才换新卡；体检会报"抄的那段比库里的旧"。
+- **版本记录**：网盘同步 `.git` 很容易冲突，所以库放网盘时版本记录放本机 `~/.ai-memory-hub/history.git`（`git --git-dir … --work-tree …`），每台电脑各存各的。从本机挪进网盘时，原来库里 `.git` 的历史接着用。
+- **冲突副本**：两台电脑差不多同时改了同一个文件，网盘会多一份。只认这几种名字，原文件还在的才算：iCloud"MEMORY 2.md"，Google 云端硬盘"MEMORY (1).md"，Dropbox"MEMORY (某某's conflicted copy 日期).md"，坚果云"MEMORY-冲突.md"（Windows）、"MEMORY-NSConflict.md"（Mac，共享文件夹后面还带昵称），百度网盘等括号里带"冲突"的，OneDrive"MEMORY-DESKTOP-XXXX.md"。`x-12-2026.md`、`x-冲突处理.md` 这种正常条目不算。网盘共用的库里，副本不当条目用（核心卡不会多出重复的一条）；单机库照旧当条目，只在体检里提一句。`副本/` 里的、`接入/` 里只是重算出来的，整理时直接删；`接入/` 里带着那家 AI 自己记的东西的留着，体检报。
+- **Mac 的权限弹窗**（没实测）：程序第一次读 iCloud 云盘或别家网盘（File Provider）里的文件，系统可能弹"想访问 iCloud 云盘里的文件"之类，点允许。各家 AI 读开工文件时顺着链接读到网盘里，也可能各弹一次。
+- **iCloud 的"优化 Mac 储存空间"**：不常用的文件会只留在云端。读的时候一般会自己下载，没网就读不到。库文件夹右键选"保留下载"最稳。老系统上没下载的文件是 `.文件名.icloud` 占位文件，`find` 会说"还没下载到这台电脑"。
+
 ## 想接别的 AI
 
 只要它开工会读某个固定的说明文件，就能照"核心卡整段抄进去、标记夹住"的办法接。在 `scripts/hub_platforms.py` 里照着加一家：开工读哪个文件、上限多少、收件箱叫什么。
