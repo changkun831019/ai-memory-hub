@@ -78,11 +78,97 @@ def cloud_roots():
     add("Dropbox", HOME / "Dropbox")
     for n in ("坚果云", "我的坚果云", "Nutstore Files", "Nutstore"):
         add("坚果云", HOME / n)
-    # 百度网盘"同步空间"：在选的位置下建一个 BaiduSyncdisk 文件夹（Mac 上翻过 8.7.9 版的程序；Windows 常放某个盘的根上）
-    add("百度网盘同步空间", HOME / "BaiduSyncdisk")
+    # 百度网盘"同步空间"：在选的位置下建一个 BaiduSyncdisk 文件夹（翻过 Mac 版 8.7.9 的程序）。
+    # 找主目录下、主目录下一层（文稿、桌面、下载这几个系统管权限的不翻，免得弹窗），Windows 再找各个盘的根和下一层。
+    for p in _baidu_sync_dirs():
+        add("百度网盘同步空间", p)
+    return out
+
+
+_PROTECTED = {"Library", "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Applications"}
+
+
+def _baidu_sync_dirs():
+    name = "BaiduSyncdisk"
+    bases = [HOME]
+    try:
+        bases += [d for d in sorted(HOME.iterdir()) if not d.name.startswith(".") and d.name not in _PROTECTED and _isdir(d)]
+    except OSError:
+        pass
     if IS_WIN:
-        for drv in "CDEFG":
-            add("百度网盘同步空间", Path("%s:/BaiduSyncdisk" % drv))
+        for drv in "CDEFGH":
+            root = Path("%s:/" % drv)
+            if not _isdir(root):
+                continue
+            bases.append(root)
+            try:
+                bases += [d for d in sorted(root.iterdir())[:200] if _isdir(d) and not d.name.startswith(("$", "."))]
+            except OSError:
+                pass
+    return [b / name for b in bases if _isdir(b / name)]
+
+
+# ───────────────────────── 装了哪些网盘、能不能用、没开同步时怎么开 ─────────────────────────
+# (键, 名字, Mac 上的 App, Windows 上的程序（环境变量, 相对路径；没实测）, 能不能用, 怎么开/为什么不行, 认出来的网盘文件夹叫什么)
+CLOUD_APPS = [
+    ("baidu", "百度网盘", ("BaiduNetdisk.app", "BaiduNetdisk_mac.app", "百度网盘.app"),
+     (("APPDATA", "baidu/BaiduNetdisk/BaiduNetdisk.exe"),), "能用",
+     "打开百度网盘，找到「同步空间」，点「开启同步」，在「选择同步目录」里选个位置，那里会多一个 BaiduSyncdisk 文件夹。"
+     "免费用户也能用，占的是网盘空间，记忆库只有几 MB。另一台电脑开同步空间时，在「选择你希望在本台电脑显示的内容」里勾上 AI记忆库。",
+     "百度网盘同步空间"),
+    ("nutstore", "坚果云", ("Nutstore.app", "坚果云.app"),
+     (("PROGRAMFILES", "Nutstore/Nutstore.exe"), ("LOCALAPPDATA", "Nutstore/Nutstore.exe")), "能用",
+     "在坚果云里看「我的坚果云」同步到了电脑上哪个文件夹，把那个文件夹告诉 AI（不在常见位置时加 --force）。免费版每月能传 1GB，记忆库够用。",
+     "坚果云"),
+    ("quark", "夸克网盘", ("QuarkCloudDrive.app", "夸克网盘.app"),
+     (("LOCALAPPDATA", "Programs/quark-cloud-drive/QuarkCloudDrive.exe"),), "Windows 版可以试",
+     "Windows 版有「同步盘」，能把电脑上一个文件夹和网盘双向同步：先在夸克里关联一个文件夹，再把那个文件夹告诉 AI（加 --force）。"
+     "Mac 版里没找到同步盘。没实测过，先在两台电脑上各改一个小文件，看能不能互相同步过来。", None),
+    ("weiyun", "腾讯微云", ("Weiyun.app", "腾讯微云.app", "微云.app"),
+     (("PROGRAMFILES(X86)", "Tencent/WeiyunSync"), ("PROGRAMFILES", "Tencent/WeiyunSync")), "Windows 版可以试",
+     "要另装「微云同步助手」（Windows），选好同步文件夹，再把那个文件夹告诉 AI（加 --force）。没实测过，先试试两台能不能互相同步。", None),
+    ("wps", "WPS", ("wpsoffice.app", "WPS Office.app"),
+     (("LOCALAPPDATA", "Kingsoft/WPS Office"),), "不推荐",
+     "WPS 的「同步文件夹」在 Mac 上只能选「文稿」「下载」里的文件夹，有人反馈云上改的不会自动下到 Mac。", None),
+    ("aliyun", "阿里云盘", ("aDrive.app", "阿里云盘.app"),
+     (("LOCALAPPDATA", "Programs/aDrive/aDrive.exe"),), "不推荐",
+     "个人版没查到自带的同步盘（企业版才有）。", None),
+    ("feishu", "飞书", ("Lark.app", "Feishu.app", "飞书.app"),
+     (("LOCALAPPDATA", "Feishu/Feishu.exe"),), "用不了",
+     "飞书云空间只能手动上传下载，电脑上没有同步文件夹。", None),
+]
+
+
+def _app_installed(mac_apps, win_paths):
+    if IS_WIN:
+        for var, rel in win_paths:
+            base = os.environ.get(var)
+            if base and _exists(Path(base) / rel):
+                return True
+        return False
+    return any(_exists(Path("/Applications") / a) or _exists(HOME / "Applications" / a) for a in mac_apps)
+
+
+def cloud_apps():
+    """这台电脑装了的网盘：[(键, 名字, 能不能用, 怎么开, 认出来的网盘文件夹名字或 None)]。"""
+    return [(k, name, verdict, how, root_label) for k, name, mac, win, verdict, how, root_label in CLOUD_APPS
+            if _app_installed(mac, win)]
+
+
+def cloud_advice(roots=None):
+    """装了、但还不能直接当共用库地方的网盘，各说一句：[(名字, 能不能用, 怎么办)]。
+    能用的那几家，同步文件夹已经找到了就不说。"""
+    roots = cloud_roots() if roots is None else roots
+    have = {label for label, _ in roots}
+    out = []
+    for k, name, verdict, how, root_label in cloud_apps():
+        if root_label and root_label in have:
+            continue
+        if verdict == "能用" and root_label:
+            verdict = "能用，但同步还没开"
+        elif verdict == "Windows 版可以试" and not IS_WIN:
+            verdict = "Mac 上用不了"
+        out.append((name, verdict, how))
     return out
 
 

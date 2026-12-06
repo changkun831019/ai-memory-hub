@@ -855,6 +855,7 @@ def cmd_detect(args):
         say("网盘文件夹（库放这里，两台电脑能共用）：%s" % "、".join("%s %s" % (l, show(r)) for l, r in roots))
         for label, pth, stt in S.find_libs(roots=roots):
             say("  网盘里已经有记忆库：%s（%s）%s" % (show(pth), label, "，还没下载到这台电脑" if stt == "没下载" else ""))
+    say_cloud_advice(roots)
     if st.get("shared"):
         say("这台电脑接着网盘里的库：%s（叫「%s」）" % (show(st.get("lib_real", "")), st.get("computer")))
 
@@ -1877,16 +1878,27 @@ def describe_lib(label, p, status):
         say("    登记过的电脑：%s（%s）" % (n, plat_names(r.get("接上", {})) or "还没接哪家"))
 
 
+def say_cloud_advice(roots):
+    """装了的网盘里，还不能直接用的（同步没开、只有 Windows 版有同步、用不了），各说一句怎么办。"""
+    adv = S.cloud_advice(roots)
+    if adv:
+        say("装了的其他网盘：")
+        for name, verdict, how in adv:
+            say("  %s：%s。%s" % (name, verdict, how))
+
+
 def cmd_find(args):
     roots = S.cloud_roots()
     if not roots:
         say("这台电脑上没找到网盘文件夹（认得：iCloud 云盘、坚果云、百度网盘同步空间、OneDrive、Dropbox、Google 云端硬盘、Box）。")
         say("库放在别的同步文件夹里的话，用 join --from <路径>。")
+        say_cloud_advice(roots)
         return
     say("网盘文件夹：%s" % "、".join("%s（%s）" % (l, show(r)) for l, r in roots))
     libs = S.find_libs(roots=roots)
     if not libs:
         say("里面没找到记忆库（往下找了 3 层）。刚装的网盘可能还在同步，等一会儿再找。")
+        say_cloud_advice(roots)
         return
     for label, p, status in libs:
         describe_lib(label, p, status)
@@ -1908,6 +1920,7 @@ def cmd_move(args):
         die("没有这个文件夹：%s（这一步什么都没改）" % args.to)
     label, _ = S.cloud_of(parent)
     if not label and not args.force:
+        say_cloud_advice(None)
         die("%s 不在认得的网盘文件夹里（iCloud 云盘、坚果云、百度网盘同步空间、OneDrive、Dropbox、Google 云端硬盘……）。"
             "确定它会同步到另一台电脑，加 --force 再来。（这一步什么都没改）" % show(parent))
     real_lib = lib.resolve()
@@ -1977,6 +1990,7 @@ def cmd_join(args):
         libs = S.find_libs()
         if not libs:
             roots = S.cloud_roots()
+            say_cloud_advice(roots)
             die("这台电脑的网盘文件夹里没找到记忆库。%s网盘刚装、还在同步的话，等它同步完再来；库放在别处，用 --from 指给我。" % (
                 ("找过：%s。" % "、".join("%s（%s）" % (l, show(r)) for l, r in roots)) if roots
                 else "这台电脑上没找到网盘文件夹（iCloud 云盘、坚果云、百度网盘同步空间、OneDrive、Dropbox、Google 云端硬盘）。"))

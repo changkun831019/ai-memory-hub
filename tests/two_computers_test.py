@@ -474,6 +474,35 @@ def main():
     ok("已经有一台电脑叫「CHUCHAI」" in out3 and "叫「CHUCHAI」" in out2,
        "电脑名不分大小写：同一台换个大小写还是它自己，别的电脑撞名就拦下")
 
+    # ── 14. 粉丝说"把记忆库放进百度网盘"：认得装了百度网盘、同步没开时教怎么开，开了以后挪进去、另一台接上 ──
+    print("\n14. 百度网盘：装了没开同步 → 教怎么开；开了 → 挪进同步空间；另一台电脑接上")
+    Pp = ROOT / "P"
+    (Pp / ".claude").mkdir(parents=True)
+    for app in ("BaiduNetdisk.app", "Lark.app"):
+        (Pp / "Applications" / app).mkdir(parents=True)
+    out = run(Pp, "detect")
+    ok("百度网盘：能用，但同步还没开" in out and "「开启同步」" in out and "BaiduSyncdisk" in out,
+       "装了百度网盘、同步空间没开：detect 说清怎么开（同步空间 → 开启同步 → 选择同步目录）")
+    ok("飞书：用不了" in out, "装了飞书：直说用不了（没有电脑上的同步文件夹）")
+    run(Pp, "init")
+    core_p = Pp / "AI记忆库" / "核心卡.md"
+    w(core_p, r(core_p).replace("（在这里写两三句：名字、希望 AI 怎么称呼你、你主要用 AI 做什么。只写愿意让所有 AI 都知道的。）",
+                                "我是测试粉丝。"))
+    (Pp / "工作" / "BaiduSyncdisk").mkdir(parents=True)        # 粉丝把同步空间开在了 ~/工作 下面
+    out = run(Pp, "detect")
+    ok("百度网盘同步空间 ~/工作/BaiduSyncdisk" in out and "同步还没开" not in out,
+       "开了同步空间（放在 ~/工作 下面）：认得出来，不再提示去开")
+    out = run(Pp, "move", Pp / "工作" / "BaiduSyncdisk", "--name", "台式机")
+    ok("挪进了百度网盘同步空间" in out and (Pp / "工作" / "BaiduSyncdisk" / "AI记忆库" / "核心卡.md").is_file(),
+       "不用 --force，直接挪进百度网盘同步空间")
+    Q = ROOT / "Q"
+    (Q / ".claude").mkdir(parents=True)
+    (Q / "Applications" / "BaiduNetdisk.app").mkdir(parents=True)
+    os.symlink(str(Pp / "工作" / "BaiduSyncdisk"), str(Q / "BaiduSyncdisk"), target_is_directory=True)   # 同一个百度账号
+    out = run(Q, "join", "--name", "笔记本")
+    ok("百度网盘同步空间里的记忆库" in out and (Q / "AI记忆库" / "核心卡.md").is_file() and "测试粉丝" in r(Q / "AI记忆库" / "核心卡.md"),
+       "另一台电脑说「接上我网盘里的记忆库」：在百度网盘同步空间里找到库，接上")
+
     passed = sum(1 for c, _ in RESULTS if c)
     print("\n结果：%d / %d 项通过" % (passed, len(RESULTS)))
     w(ROOT / "命令和输出.log", "\n".join(LOG))
